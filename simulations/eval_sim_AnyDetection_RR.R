@@ -4,7 +4,7 @@ library(scales)
 library(patchwork)
 
 
-eval_byAsset <- readRDS("simulations/data/sim_eval_processed_20251117.rds")
+eval_byAsset <- readRDS("simulations/data/sim_eval_processed_20261026.rds")
 
 
 iota_sim <- 0.1
@@ -13,7 +13,7 @@ iota_sim <- 0.1
 # reframe the POWER data frame in long format
 eval_power <- eval_byAsset %>% 
   ungroup() %>%
-  dplyr::select(sim_setting, sim_replications, Asset, Break_point, n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, CoVaR_DetectionRate, RevCoVaR_DetectionRate, CoES_DetectionRate, MES_DetectionRate) %>%
+  dplyr::select(sim_setting, sim_replications, Asset, Break_point, n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, Q_bar, CoVaR_DetectionRate, RevCoVaR_DetectionRate, CoES_DetectionRate, MES_DetectionRate) %>%
   rename(CoVaR=CoVaR_DetectionRate, RevCoVaR=RevCoVaR_DetectionRate, CoES=CoES_DetectionRate, MES=MES_DetectionRate) %>%
   pivot_longer(cols = c("CoVaR", "RevCoVaR", "CoES", "MES"), names_to="Measure", values_to="Rate") %>%
   mutate(K=factor(K),
@@ -26,7 +26,7 @@ eval_power <- eval_byAsset %>%
 # reframe the ARL data frame in long format
 eval_ARL <- eval_byAsset %>% 
   ungroup() %>%
-  dplyr::select(sim_setting, sim_replications, Asset, Break_point,n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, CoVaR_ARL, RevCoVaR_ARL, CoES_ARL, MES_ARL) %>%
+  dplyr::select(sim_setting, sim_replications, Asset, Break_point,n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, Q_bar, CoVaR_ARL, RevCoVaR_ARL, CoES_ARL, MES_ARL) %>%
   rename(CoVaR=CoVaR_ARL, RevCoVaR=RevCoVaR_ARL, CoES=CoES_ARL, MES=MES_ARL) %>%
   pivot_longer(cols = c("CoVaR", "RevCoVaR", "CoES", "MES"), names_to="Measure", values_to="ARL") %>%
   mutate(K=factor(K),
@@ -38,7 +38,7 @@ eval_ARL <- eval_byAsset %>%
 
 # merge data frames
 eval_df <- full_join(eval_power, eval_ARL, 
-                     by=c("sim_setting", "sim_replications", "Asset", "Break_point", "n", "m", "E", "K", "alpha", "beta", "DCC_coef_post", "break_in_X", "Measure")) %>%
+                     by=c("sim_setting", "sim_replications", "Asset", "Break_point", "n", "m", "E", "K", "alpha", "beta", "DCC_coef_post", "break_in_X", "Q_bar", "Measure")) %>%
   mutate(ARL_power = case_when((Rate >= 0.9) ~ "unit power",
                                (Rate < 0.9) ~ "low power"),
          ARL_BreakPoint = case_when((Break_point >= as.numeric(m)) ~ "late break",
@@ -335,5 +335,60 @@ ggplot(eval_df %>%
   ylab("Rejection rate")
 
 ggsave("simulations/output/power_by_misspecification_CoVaRonly.pdf", width = 6, height = 4, units = "in")
+
+
+
+
+
+
+################################################################################ 
+###    Power Plots with Analyzing Window Lengths
+################################################################################ 
+
+eval_df_windows <- eval_df %>% 
+  dplyr::filter(sim_setting=="MonitoringLengths", 
+                alpha == 0.9,
+                Asset=="Joint", 
+                Break_point==0,
+                n==1000,
+                K==5, 
+                break_in_X=="Break in all series") %>%
+  mutate(m=as.numeric(m),
+         ARL = (ARL + m - 1)/n) %>%
+  rename("Relative ARL" = "ARL",
+         "Rejection rate" = "Rate") %>%
+  pivot_longer(
+    cols = c("Relative ARL", "Rejection rate"),
+    names_to = "Displayed rate",
+    values_to = "rate"
+  )
+
+
+# Different probability levels:
+p_break_CoVaR_m <- ggplot(eval_df_windows %>% filter(Measure %in% c("CoVaR"))) +
+  geom_hline(yintercept = c(0,1), colour="black") +
+  geom_line(aes(x=m, y=rate, col=`Displayed rate`)) +
+  facet_wrap(
+    ~ DCC_coef_post,
+    labeller = as_labeller(
+      c(
+        "0.75" = "beta[post] == 0.75",
+        "0.8"  = "beta[post] == 0.8",
+        "0.85" = "beta[post] == 0.85"
+      ),
+      default = label_parsed
+    )
+  ) +
+  theme_bw() +
+  theme(legend.position="bottom",
+        panel.spacing.x = unit(0.5, "lines"),
+        panel.spacing.y = unit(0.5, "lines")) +
+  scale_x_log10()+
+  xlab("m") + 
+  ylab("Rejection rate / relative ARL")
+
+p_break_CoVaR_m
+
+ggsave("simulations/output/power_by_MonitoringLength_CoVaR.pdf", width = 8, height = 3.5, units = "in")
 
 

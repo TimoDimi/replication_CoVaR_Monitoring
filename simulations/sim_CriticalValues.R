@@ -11,7 +11,7 @@ library(abind)
 library(lubridate)
 
 
-source("simulations/DGP.R", echo=TRUE)
+source("R/DGP.R", echo=TRUE)
 source("R/CriticalValues.R", echo=TRUE)
 source("R/mu.R", echo=TRUE)
 source("R/PIT_tDist.R", echo=TRUE)
@@ -37,11 +37,6 @@ K_set <- c(1,2,5,10)
 iota_set <- c(0.1) 
 a <- 0.5
 
-
-### Differing options for the file "df_CritVal_reduced_20250805_mn.rds":
-# B_CritVal <- 5000
-# n_set = c(500, 1000, 1500)
-# m_set = c(50, 100, 150, 200, 250, 500, 750, 900, 999)
 
 
 

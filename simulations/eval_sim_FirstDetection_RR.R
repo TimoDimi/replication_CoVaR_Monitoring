@@ -4,7 +4,7 @@ library(scales)
 library(patchwork)
 
 
-eval_byAsset <- readRDS("simulations/data/sim_eval_firstdetection_processed_20251117.rds")
+eval_byAsset <- readRDS("simulations/data/sim_eval_firstdetection_processed_20261026.rds")
 
 
 iota_sim <- 0.1
@@ -13,7 +13,7 @@ iota_sim <- 0.1
 # reframe the POWER data frame in long format
 eval_power <- eval_byAsset %>% 
   ungroup() %>%
-  dplyr::select(sim_setting, sim_replications, Asset, Break_point, n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, CoVaR_DetectionRate, RevCoVaR_DetectionRate, CoES_DetectionRate, MES_DetectionRate) %>%
+  dplyr::select(sim_setting, sim_replications, Asset, Break_point, n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, Q_bar, CoVaR_DetectionRate, RevCoVaR_DetectionRate, CoES_DetectionRate, MES_DetectionRate) %>%
   rename(CoVaR=CoVaR_DetectionRate, RevCoVaR=RevCoVaR_DetectionRate, CoES=CoES_DetectionRate, MES=MES_DetectionRate) %>%
   pivot_longer(cols = c("CoVaR", "RevCoVaR", "CoES", "MES"), names_to="Measure", values_to="Rate") %>%
   mutate(K=factor(K),
@@ -28,7 +28,7 @@ eval_power <- eval_byAsset %>%
 # reframe the ARL data frame in long format
 eval_ARL <- eval_byAsset %>% 
   ungroup() %>%
-  dplyr::select(sim_setting, sim_replications, Asset, Break_point,n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, CoVaR_ARL, RevCoVaR_ARL, CoES_ARL, MES_ARL) %>%
+  dplyr::select(sim_setting, sim_replications, Asset, Break_point,n,m,E,K,alpha, beta, DCC_coef_post, break_in_X, Q_bar, CoVaR_ARL, RevCoVaR_ARL, CoES_ARL, MES_ARL) %>%
   rename(CoVaR=CoVaR_ARL, RevCoVaR=RevCoVaR_ARL, CoES=CoES_ARL, MES=MES_ARL) %>%
   pivot_longer(cols = c("CoVaR", "RevCoVaR", "CoES", "MES"), names_to="Measure", values_to="ARL") %>%
   mutate(K=factor(K),
@@ -42,7 +42,7 @@ eval_ARL <- eval_byAsset %>%
 
 # merge data frames
 eval_df <- full_join(eval_power, eval_ARL, 
-                     by=c("sim_setting", "sim_replications", "Asset", "Break_point", "n", "m", "E", "K", "alpha", "beta", "DCC_coef_post", "break_in_X", "Measure")) %>%
+                     by=c("sim_setting", "sim_replications", "Asset", "Break_point", "n", "m", "E", "K", "alpha", "beta", "DCC_coef_post", "break_in_X", "Q_bar", "Measure")) %>%
   mutate(ARL_power = case_when((Rate >= 0.9) ~ "unit power",
                                (Rate < 0.9) ~ "low power"),
          ARL_BreakPoint = case_when((Break_point >= as.numeric(m)) ~ "late break",
@@ -453,6 +453,101 @@ ggplot(eval_IndDet %>% filter(Measure %in% c("CoES", "MES"))) +
 
 
 ggsave("simulations/output/power_first_detectors_CoES.pdf", width = 8, height = 4, units = "in")
+
+
+
+
+
+
+################################################################################ 
+###    Evaluate power of the individual detectors with different Q matrices!
+################################################################################ 
+
+eval_IndDet_Q_SystemicRisk <- eval_df %>% 
+  filter(sim_setting=="CorrelationQ", 
+         K==5, 
+         alpha == 0.9, beta==0.9, 
+         Measure!="Reverse CoVaR",
+         break_in_X=="Break in all series") %>%
+  filter(Asset %in% c("1","2","3","4","5","X","Joint")) %>%
+  rowwise() %>%
+  mutate(Series = Asset,
+         Detector = case_when((!is.na(as.numeric(Asset)) ~ "CoVaR"),
+                              (Asset=="Joint") ~ "Joint",
+                              (Asset=="X") ~ "VaR"))
+
+
+eval_IndDet_Q_RevCoVaR <- eval_df %>% 
+  filter(sim_setting=="CorrelationQ", 
+         K==5, 
+         alpha == 0.9, beta==0.9, 
+         Measure=="Reverse CoVaR",
+         break_in_X=="Break in all series") %>%
+  filter(!(Asset %in% c("1","2","3","4","5","X"))) %>%
+  rowwise() %>%
+  mutate(Series = str_split(Asset, "_")[[1]][2],
+         Detector = str_split(Asset, "_")[[1]][1]) %>%
+  mutate(Series = ifelse(is.na(Series), "Joint", Series))
+
+
+eval_IndDet_Q <- bind_rows(eval_IndDet_Q_SystemicRisk, eval_IndDet_Q_RevCoVaR)
+
+
+eval_IndDet_Q <- eval_IndDet_Q %>%
+  mutate(
+    Detector = recode(Detector,
+                      "CoVaR" = "Systemic Risk",
+                      "Joint" = "Joint",
+                      "VaR"   = "VaR") |> 
+      factor(levels = c("Joint", "VaR", "Systemic Risk"))
+  )
+
+linetypes_manual <- c("Joint"="solid", "VaR"="longdash", "Systemic Risk"="dotdash")
+
+
+
+eval_IndDet_Q$Series <- factor(eval_IndDet_Q$Series, 
+                             levels = c("Joint", "X", "1","2","3","4","5"))
+
+colors_manual <- c("black", "blue", hue_pal()(5))
+names(colors_manual) <- levels(eval_IndDet_Q$Series)
+
+
+# Plot for CoVaR and RevCoVaR
+ggplot(eval_IndDet_Q) +
+  geom_vline(xintercept = 0.7, colour = "grey") +
+  geom_hline(yintercept = 0.1, colour = "black", linetype = "dashed") +
+  geom_line(aes(x = Break_point, y = Rate,
+                col = Series, linetype = Detector),
+            linewidth = 1) +
+  facet_grid(Q_bar~Measure) +
+  scale_linetype_manual(values = linetypes_manual) +
+  scale_color_manual(values = colors_manual) +
+  theme_bw() +
+  theme(
+    legend.position = "bottom",
+    legend.box = "vertical",
+    legend.spacing.y = unit(-4, "pt"),   # tighten rows
+    legend.margin = margin(t = 2, b = 2) # tighten outer margin
+  ) +
+  guides(
+    color    = guide_legend(title = "Series",   nrow = 1, keywidth = unit(1.5, 'cm')),
+    linetype = guide_legend(title = "Detector", nrow = 1, keywidth = unit(1.8, 'cm'))
+  ) +
+  xlab("Break point") + 
+  ylab("Rejection rate")
+
+
+ggsave("simulations/output/power_first_detectors_AllMeasures_Qchoices.pdf", width = 10, height = 10, units = "in")
+
+
+
+
+
+
+
+
+
 
 
 

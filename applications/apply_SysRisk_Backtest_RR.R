@@ -9,7 +9,7 @@ library(doParallel)
 library(foreach)
 library(patchwork)
 
-source("simulations/DGP.R", echo=TRUE)
+source("R/DGP.R", echo=TRUE)
 source("R/CriticalValues.R", echo=TRUE)
 source("R/mu.R", echo=TRUE)
 source("R/ViolSeq_tDist.R", echo=FALSE)
@@ -44,7 +44,7 @@ K <- length(stock_names)
 
 iota <- 0.1
 n <- 1000
-m <- 250
+m <- 1000
 core.max <- 15
 # B_CritVal <- 1000
 
@@ -65,8 +65,6 @@ settings_tbl <- tibble(name = c("FinCrisis", "CalmTime", "COVID", "TrumpTariff")
                        start_dates = start_dates,
                        end_dates = end_dates,
                        event_dates =  as_date(c("2008-09-15", NA, "2020-03-13", "2025-04-02")))
-
-
 
 #####  Different DCC GARCH specifications 
 
@@ -89,9 +87,10 @@ DCC.spec.std = dccspec(uspec = multispec(replicate(K+1, garch11.spec.std)),
 GARCH_specs <- c("DCC_norm", "DCC_std", "CCC_norm", "CCC_std")
 
 
-df_CritVal <- readRDS("simulations/data/df_CritVal_full_20250805.rds") %>% 
+df_CritVal <-readRDS("simulations/data/df_CritVal_mChoices_20260904.rds") %>%
   as_tibble() %>%
   mutate(SysRisk = recode(SysRisk, "CoVaR_Exposure" = "CoVaR_Reverse"))
+
 
 
 start.time <- Sys.time()
@@ -200,7 +199,7 @@ for (i_setting in 1:nrow(settings_tbl)){
       D.t <- t(D.t_CCC[-(n+1),])
       
     }
-
+    
     
     # Loop over MGARCH specifications
     res_list <- list()
@@ -319,13 +318,13 @@ end.time <- Sys.time()
 (run.time_appl <- end.time - start.time)
 
 
-saveRDS(df_Monitoring, "applications/data/appl_res_20251024.rds")
+saveRDS(df_Monitoring, "applications/data/appl_res_backtest_20261118.rds")
 
 
 
 
 
-df_Monitoring <- readRDS("applications/data/appl_res_20251024.rds")
+df_Monitoring <- readRDS("applications/data/appl_res_backtest_20261118.rds")
 
 
 # Cosmetic changes to data.frame for facet labels
@@ -335,124 +334,9 @@ df_Monitoring$Setting <- factor(df_Monitoring$Setting,
 
 
 
-# Filter!!!
-df_Monitoring_plot <- df_Monitoring %>%
-  # filter(Setting %in% c("COVID", "Financial Crisis", "Calm Time")) %>%
-  filter(alpha==0.95, beta==0.95,
-         GARCH_spec %in% c("CCC_norm", "DCC_std") )
-
-df_Monitoring_plot <- df_Monitoring_plot %>%
-  mutate(GARCH_spec = recode(GARCH_spec,
-                             "CCC_norm" = "CCC-GARCH Gaussian",
-                             "DCC_std"  = "DCC-GARCH Student-t"),
-         Asset = factor(Asset,
-                        levels = c("SPF", sort(setdiff(unique(Asset), "SPF")))),
-         `Monitoring Sequence` = factor(`Monitoring Sequence`,
-                                        levels = c("VaR", "CoVaR", "MES", "CoES"))
-         )
-
-
-
-p_CoVaR <- ggplot(df_Monitoring_plot %>% filter(SysRiskMeasure=="CoVaR")) + 
-  geom_line(aes(x=Date, y=value, col=Asset, linetype=`Monitoring Sequence`)) +
-  geom_hline(yintercept = 1, colour="black", linewidth=0.75) +
-  coord_cartesian(ylim=c(-1,NA)) +
-  geom_vline(xintercept=as_date(c("2008-09-15", NA, "2020-03-13", "2023-03-10", "2025-04-02")), linetype="dashed", color="darkgrey") +
-  ylab("Normalized Detector Value") +
-  facet_grid(GARCH_spec~Setting, scales="free_x") +
-  scale_linetype_manual(values = c("dashed", "solid")) + 
-  theme_bw() +
-  coord_cartesian(ylim=c(-0.5,2)) +
-  # Place both legends below the plot
-  theme(legend.position = "bottom",
-        legend.box = "horizontal",
-        legend.spacing.x = unit(2, "cm")
-        ) +
-    guides(
-      linetype = guide_legend(order = 1),          # linetype legend first
-      color    = guide_legend(order = 2, nrow = 1) # color legend second, in one row
-    )
-
-p_CoVaR
-ggsave("applications/output/Detectors_GARCH_CoVaR.pdf", height=5, width=8.5)
-
-
-
-p_MES <- ggplot(df_Monitoring_plot %>% filter(SysRiskMeasure=="MES")) + 
-  geom_line(aes(x=Date, y=value, col=Asset, linetype=`Monitoring Sequence`)) +
-  geom_hline(yintercept = 1, colour="black", linewidth=0.75) +
-  coord_cartesian(ylim=c(-1,NA)) +
-  geom_vline(xintercept=as_date(c("2008-09-15", NA, "2020-03-13", "2023-03-10", "2025-04-02")), linetype="dashed", color="darkgrey") +
-  ylab("Normalized Detector Value") +
-  facet_grid(GARCH_spec~Setting, scales="free_x") +
-  scale_linetype_manual(values = c("dashed", "solid")) + 
-  theme_bw() +
-  coord_cartesian(ylim=c(-0.5,2)) +
-  # Place both legends below the plot
-  theme(legend.position = "bottom",
-        legend.box = "horizontal",
-        legend.spacing.x = unit(2, "cm")) +
-  guides(
-    linetype = guide_legend(order = 1),          # linetype legend first
-    color    = guide_legend(order = 2, nrow = 1) # color legend second, in one row
-  )
-
-p_MES
-ggsave("applications/output/Detectors_GARCH_MES.pdf", height=5, width=8.5)
-
-
-
-p_CoES <- ggplot(df_Monitoring_plot %>% filter(SysRiskMeasure=="CoES")) + 
-  geom_line(aes(x=Date, y=value, col=Asset, linetype=`Monitoring Sequence`)) +
-  geom_hline(yintercept = 1, colour="black", linewidth=0.75) +
-  coord_cartesian(ylim=c(-2,NA)) +
-  geom_vline(xintercept=as_date(c("2008-09-15", NA, "2020-03-13", "2023-03-10", "2025-04-02")), linetype="dashed", color="darkgrey") +
-  ylab("Normalized Detector Value") +
-  facet_grid(GARCH_spec~Setting, scales="free_x") +
-  scale_linetype_manual(values = c("dashed", "solid")) + 
-  theme_bw() +
-  coord_cartesian(ylim=c(-0.5,2)) +
-  # Place both legends below the plot
-  theme(legend.position = "bottom",
-        legend.box = "horizontal",
-        legend.spacing.x = unit(2, "cm")) +
-  guides(
-    linetype = guide_legend(order = 1),          # linetype legend first
-    color    = guide_legend(order = 2, nrow = 1) # color legend second, in one row
-  )
-
-p_CoES
-ggsave("applications/output/Detectors_GARCH_CoES.pdf", height=5, width=8.5)
-
-
-
-## Change CoVaR to RCoVaR here!
-df_Monitoring_plot <- df_Monitoring_plot %>%
-  mutate(`Monitoring Sequence` = fct_recode(`Monitoring Sequence`, "RCoVaR" = "CoVaR"))
-
-
-p_RevCoVaR <- ggplot(df_Monitoring_plot %>% filter(SysRiskMeasure=="RevCoVaR")) + 
-  geom_line(aes(x=Date, y=value, col=Asset, linetype=`Monitoring Sequence`)) +
-  geom_hline(yintercept = 1, colour="black", linewidth=0.75) +
-  coord_cartesian(ylim=c(-2,NA)) +
-  geom_vline(xintercept=as_date(c("2008-09-15", NA, "2020-03-13", "2023-03-10", "2025-04-02")), linetype="dashed", color="darkgrey") +
-  ylab("Normalized Detector Value") +
-  facet_grid(GARCH_spec~Setting, scales="free_x") +
-  scale_linetype_manual(values = c("dashed", "solid")) + 
-  scale_color_manual(values = scales::hue_pal()(6)[2:6]) +
-  theme_bw() +
-  coord_cartesian(ylim=c(-0.5,2)) +
-  # Place both legends below the plot
-  theme(legend.position = "bottom",
-        legend.box = "horizontal",
-        legend.spacing.x = unit(2, "cm")) +
-  guides(
-    linetype = guide_legend(order = 1),          # linetype legend first
-    color    = guide_legend(order = 2, nrow = 1) # color legend second, in one row
-  )
-
-
-p_RevCoVaR
-ggsave("applications/output/Detectors_GARCH_RevCoVaR.pdf", height=5, width=8.5)
+# Manual output for "run time" table
+df_Monitoring %>% 
+  filter(value >= 1, SysRiskMeasure=="CoVaR", GARCH_spec %in% c("CCC_norm", "DCC_std"), alpha==0.95, beta==0.95) %>%
+  arrange(Setting, GARCH_spec)
 
 

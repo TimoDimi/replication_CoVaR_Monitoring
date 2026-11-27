@@ -1,8 +1,8 @@
 Critical_values <- function(m, n, K, alpha, beta, B, iota, a, parallel=TRUE, core.max=Inf){    
   # Calculate sequence of finite-sample detectors
   # 0. Preliminaries
-  source("R/Detectors.R", local=TRUE)
-  source("R/mu.R",        local=TRUE)
+  source("Detectors.R", local=TRUE)
+  source("mu.R",        local=TRUE)
   
   library(tidyverse)
   library(foreach)

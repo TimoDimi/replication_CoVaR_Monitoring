@@ -18,7 +18,8 @@
 DCC.GARCH.t.sim <- function(GARCH.coef.pre, GARCH.coef.post,  
                             DCC.coef.pre, DCC.coef.post, 
                             break_in_X=FALSE,
-                            nu, rho.si, 
+                            nu, 
+                            Q.bar, 
                             K, n, t.ast, n.trans=100){
   
   m          <- n + n.trans
@@ -39,7 +40,7 @@ DCC.GARCH.t.sim <- function(GARCH.coef.pre, GARCH.coef.post,
   Y[, 1]        <- rnorm(K+1)                          # start value
   eps[, 1]      <- rnorm(K+1)                          # start value
   sigma.sq[, 1] <- rnorm(K+1)^2                        # start value
-  Q.bar         <- rho.si + diag(1, K+1) - diag(rho.si, K+1) # unconditional correlation matrix Q.bar of scaled innovations (=S in the notation of Engle, 2002)
+  # Q.bar         <- rho.si + diag(1, K+1) - diag(rho.si, K+1) # unconditional correlation matrix Q.bar of scaled innovations (=S in the notation of Engle, 2002)
   Q.t           <- Q.bar                               # initialize Q.t matrix from DCC recursion
   for(i in 2 : m){
     sigma.sq[, i] <- GARCH.coef[1, i] + GARCH.coef[2, i] * Y[, i-1]^2 + GARCH.coef[3, i] * sigma.sq[, i-1]       # standard univariate GARCH(1,1)
@@ -100,7 +101,8 @@ DCC.GARCH.t.sim <- function(GARCH.coef.pre, GARCH.coef.post,
 DCC.GARCH.t.Forecast <- function(Y,
                                  GARCH.coef,
                                  DCC.coef,
-                                 nu, rho.si){
+                                 nu, 
+                                 Q.bar){
   
   # Dimensions
   n <- dim(Y)[1]
@@ -116,7 +118,7 @@ DCC.GARCH.t.Forecast <- function(Y,
   
   sigma.sq[1,] <- rnorm(K+1)^2                        # arbitrary starting value
   eps[1,]      <- Y[1,] / sqrt(sigma.sq[1,])        # implied starting value
-  Q.bar <- rho.si + diag(1, K+1) - diag(rho.si, K+1) # unconditional correlation matrix Q.bar of scaled innovations (=S in the notation of Engle, 2002)
+  # Q.bar <- rho.si + diag(1, K+1) - diag(rho.si, K+1) # unconditional correlation matrix Q.bar of scaled innovations (=S in the notation of Engle, 2002)
   Q.t[,,1] <- Q.bar                               # initialize Q.t matrix from DCC recursion
   for(i in 2:n){
     # Univariate stuff

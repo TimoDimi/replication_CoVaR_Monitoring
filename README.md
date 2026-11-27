@@ -1,5 +1,5 @@
 # replication_CoVaR_Monitoring
-Replication material for the paper "Systemic Risk Surveillance" (https://arxiv.org/abs/?????)
+Replication material for the paper "Systemic Risk Surveillance" (https://arxiv.org/abs/2601.08598)
 ================
 by Timo Dimitriadis and Yannick Hoga
 
@@ -11,4 +11,3 @@ Then, run the file 'code_UDE/sim_szenarios.R' file on a cluster.
 The remaining files in the folder 'simulations' evaluate the simulation results and generate the respective tables and figures.
 
 - Replication material for the applications of the article is given in the folder 'applications'. 
-For the application, the file 'apply_SysRisk_Monitoring.R' runs all the necessary computations.
